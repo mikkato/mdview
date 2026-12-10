@@ -1,0 +1,66 @@
+name: mdview
+description: Быстрый просмотрщик Markdown для Android.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7          # Dart 3.13.7 из Flutter 3.47.8 (PROGRAM-контракт)
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Рендер: преемник discontinued flutter_markdown; BSD-3; активен (push 2026-12-04);
+  # транзитивные зависимости = markdown+meta+path → минимальный APK delta.
+  flutter_markdown_plus: ^1.0.12
+
+  # Единый AST-парсер (dart-lang, BSD-3): chunker вьюера и все конвертеры (волна 3)
+  # ходят по одному markdown.Document / ExtensionSet.gitHubFlavored.
+  markdown: ^7.3.1
+
+  # Подсветка кода в код-блоках (MIT) через syntaxHighlighter-хук flutter_markdown_plus.
+  # SDK-ограничение ">=2.12.0 <3.0.0" легален на Dart 3 (null-safety upper-bound relaxation).
+  flutter_highlight: ^0.7.0
+
+  # highlight.js для Dart (BSD-3): прямой dep — flutter_highlight не реэкспортирует
+  # движок разбора (code_highlight_builder использует highlight.parse напрямую).
+  highlight: ^0.7.0
+
+  # sha256 для id документа (BSD-3, транзитивный; объявлен прямо — opens opened_document).
+  crypto: ^3.0.8
+
+  # Открытие файлов: SAF ACTION_OPEN_DOCUMENT / ACTION_CREATE_DOCUMENT (MIT, maintenance
+  # active 2026). Единственный «тяжёлый» UI-плагин — оправдан, свой SAF-chooser дороже.
+  file_picker: ^13.6.1
+
+  # Шаринг: обёртка ACTION_SEND + собственный FileProvider-грант (MIT, Flutter Favorite).
+  share_plus: ^13.3.1
+
+  # Пути app documents/кэша для FileCache (BSD-3, flutter/packages).
+  path_provider: ^2.1.6
+
+  # Recent-список и тема: SharedPreferencesAsync (BSD-3). 20 записей — БД не нужна.
+  shared_preferences: ^2.5.6
+
+  # Волна 3: собственный OOXML-генератор DOCX (docx = zip) (MIT). ~400–700 LOC своего кода.
+  # Объявлен в wave 1, используется с wave 3.
+  archive: ^4.7.1
+
+  # Волна 3: PDF (Apache-2.0, чистый Dart, без printing): AST→pw.Widget своими руками;
+  # шрифты — только локальные TTF-ассеты (Roboto/RobotoMono), PdfGoogleFonts запрещён.
+  # Объявлен в wave 1, используется с wave 3.
+  pdf: ^3.13.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # InMemorySharedPreferencesAsync для unit-тестов recent store (BSD-3).
+  shared_preferences_platform_interface: ^2.4.2
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/Roboto-Regular.ttf      # wave 3 (PDF); TTF уже лежат в репо
+    - assets/fonts/RobotoMono-Regular.ttf
+

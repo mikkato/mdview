@@ -1,0 +1,153 @@
+package dev.mikkato.mdview
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+
+// Нативный шлюз интентов — docs/swarm/2026-12-10/arch-app.md §2.2 (полный текст спеки).
+// Паттерн: cold-start кэш в configureFlutterEngine + onNewIntent + MethodChannel
+// 'mdview/intents'. Никаких внешних плагинов приёма интентов.
+class MainActivity : FlutterActivity() {
+
+    // Холодный старт: intent уже здесь, а Dart-isolate ещё не поднялся —
+    // кэшируем JSON; Dart заберёт через getInitialIntent и подтвердит acknowledgeIntent.
+    private var pendingIntentJson: String? = null
+    private var channel: MethodChannel? = null
+
+    private companion object {
+        const val CHANNEL = "mdview/intents"
+        const val DEFAULT_MAX_READ_BYTES = 20L * 1024 * 1024
+    }
+
+    private class TooLargeException(limit: Long) : Exception("size>$limit")
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        ch.setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    // Cold start: вернуть закэшированный интент (null если запуск с лаунчера).
+                    "getInitialIntent" -> result.success(pendingIntentJson)
+
+                    // Dart подтвердил обработку — только теперь чистим кэш.
+                    "acknowledgeIntent" -> { pendingIntentJson = null; result.success(true) }
+
+                    // try takePersistable; false если отправитель не предложил PERSISTABLE grant.
+                    "takePersistableUri" -> {
+                        val uri = uriArg(call)
+                        val ok = try {
+                            contentResolver.takePersistableUriPermission(
+                                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            true
+                        } catch (_: SecurityException) { false }
+                        result.success(ok)
+                    }
+
+                    // Отзываем свой persistable-grant при удалении из recent.
+                    "releasePersistedUri" -> {
+                        try {
+                            contentResolver.releasePersistableUriPermission(
+                                uriArg(call), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: SecurityException) { /* grant не наш — молча */ }
+                        result.success(true)
+                    }
+
+                    // OpenableColumns.DISPLAY_NAME (research §3.2), fallback — lastPathSegment.
+                    "resolveDisplayName" -> result.success(displayName(uriArg(call)))
+
+                    // Побайтовое чтение в память с жёстким лимитом (для кэш-копии).
+                    // Возвращает Uint8List; ошибки: "too_large", "unreadable", "intent_error".
+                    "readUriBytes" -> {
+                        val max = call.argument<Number>("maxBytes")?.toLong()
+                            ?: DEFAULT_MAX_READ_BYTES
+                        try {
+                            result.success(readBytes(uriArg(call), max))
+                        } catch (e: TooLargeException) {
+                            result.error("too_large", e.message, null)
+                        }
+                    }
+
+                    // Пробное чтение для пометки recent-записи live/cache-only.
+                    "probeUriReadable" -> {
+                        val ok = try {
+                            contentResolver.openInputStream(uriArg(call))
+                                ?.use { it.read(); true } ?: false
+                        } catch (_: Exception) { false }
+                        result.success(ok)
+                    }
+
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("intent_error", e.message, null)
+            }
+        }
+        channel = ch
+        pendingIntentJson = describeIntent(intent)
+    }
+
+    // singleTask + новый VIEW: приходит сюда, НЕ recreated(). Без setIntent()
+    // последующие recreation покажут старый intent.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val json = describeIntent(intent) ?: return
+        val ch = channel
+        if (ch != null) ch.post { ch.invokeMethod("onIntent", json) } else pendingIntentJson = json
+    }
+
+    private fun uriArg(call: MethodCall): Uri =
+        Uri.parse(call.argument<String>("uri") ?: error("missing 'uri' argument"))
+
+    private fun readBytes(uri: Uri, max: Long): ByteArray =
+        contentResolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            var n = input.read(buf)
+            while (n > 0) {
+                total += n
+                if (total > max) throw TooLargeException(max)
+                out.write(buf, 0, n)
+                n = input.read(buf)
+            }
+            out.toByteArray()
+        } ?: throw SecurityException("openInputStream returned null for $uri")
+
+    private fun displayName(uri: Uri): String? {
+        if (uri.scheme == "content") {
+            contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) return c.getString(idx)
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')
+    }
+
+    // ACTION_VIEW (open-with) и ACTION_SEND (share-to). Только они; MAIN — не наш кейс.
+    @Suppress("DEPRECATION") // getParcelableExtra(String, Class) требует API 33 > minSdk 31
+    private fun describeIntent(i: Intent?): String? {
+        if (i == null) return null
+        if (i.action != Intent.ACTION_VIEW && i.action != Intent.ACTION_SEND) return null
+        val uri: Uri = i.data
+            ?: (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+            ?: return null
+        val type: String? = i.type ?: i.resolveType(contentResolver)
+        return JSONObject()
+            .put("uri", uri.toString())
+            .put("mime", type ?: JSONObject.NULL)
+            .put("action", i.action)
+            .toString()
+    }
+}

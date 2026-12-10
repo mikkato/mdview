@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- кэш-копии открытых документов (Application Documents) -->
+    <files-path name="mdview_docs" path="mdview_docs/" />
+    <!-- готовые экспорты для шаринга -->
+    <cache-path name="mdview_share" path="mdview_share/" />
+</paths>
