@@ -39,6 +39,8 @@ flutter test           # 95 тестов, включая golden-набор ко�
 flutter build apk --debug
 ```
 
+Релизная подпись: создайте `android/keystore.properties` по образцу `android/keystore.properties.example` (файл игнорируется git). Без него release-сборка подписывается debug-ключом. Pinned-сертификат релизного ключа (SHA-256): `f4ea0e433da76fc10e64b9b376b935bf78cdc1dfbe96eef4f18d146f9f7937ed`, DN `CN=mdview, OU=mdview, O=Tolmachev, L=Saint Petersburg, C=RU`.
+
 ## Заимствования и лицензии
 
 Код написан заново; использованы открытые пакеты (MIT/BSD/Apache — см. `pubspec.yaml`). Правила текстового рендера TXT соответствуют plain-writer'у pandoc (GPL — заимствованы правила, не код). Шрифты Roboto/RobotoMono — Apache-2.0 (`assets/fonts/`). Идея табличного рендера — `gpt_markdown` (BSD-3).
