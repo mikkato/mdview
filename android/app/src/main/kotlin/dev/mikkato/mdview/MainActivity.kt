@@ -100,7 +100,9 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         val json = describeIntent(intent) ?: return
         val ch = channel
-        if (ch != null) ch.post { ch.invokeMethod("onIntent", json) } else pendingIntentJson = json
+        // onNewIntent вызывается на UI-потоке — invokeMethod легален напрямую
+        // (у MethodChannel нет post(); спека §2.2 предполагала TaskRunner-хелпер).
+        if (ch != null) ch.invokeMethod("onIntent", json) else pendingIntentJson = json
     }
 
     private fun uriArg(call: MethodCall): Uri =
