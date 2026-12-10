@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Форматы экспорта — arch-app §4.5 (полные конвертеры и SAF-сохранение — волна 3).
+/// Форматы экспорта — arch-app §4.5; конвертеры подключены волной 3
+/// (docs/swarm/2026-12-10/arch-converters.md).
 enum ExportFormat { pdf, docx, txt }
 
 extension ExportFormatLabel on ExportFormat {
@@ -11,40 +12,31 @@ extension ExportFormatLabel on ExportFormat {
       };
 }
 
-/// Заглушка экспорт-меню для волн 1–2: popup с disabled-пунктами и tooltip
-/// «появится позже» (wave 1–2 — заглушки кнопок, §7 план волн).
+/// Popup-меню выбора формата экспорта (волна 3 — пункты активны, выбор
+/// обрабатывает ViewerScreen._export → ExportService).
 class ExportMenu {
   ExportMenu._();
 
-  static const String unavailableTooltip = 'Появится позже';
-
-  /// Показать disabled-меню форматов. Возвращает null всегда (wave 1–2):
-  /// ни один пункт не активен.
+  /// Показать меню форматов; вернуть выбранный формат или null (отмена).
   static Future<ExportFormat?> show(
-      BuildContext context, RelativeRect position) async {
-    await showMenu<void>(
+      BuildContext context, RelativeRect position) {
+    return showMenu<ExportFormat>(
       context: context,
       position: position,
       items: [
         for (final f in ExportFormat.values)
-          PopupMenuItem<void>(
-            enabled: false,
-            child: Tooltip(
-              message: unavailableTooltip,
-              child: Row(
-                children: [
-                  Icon(_icon(f), size: 18),
-                  const SizedBox(width: 10),
-                  Text(f.label),
-                  const Spacer(),
-                  const Icon(Icons.lock_outline, size: 14),
-                ],
-              ),
+          PopupMenuItem<ExportFormat>(
+            value: f,
+            child: Row(
+              children: [
+                Icon(_icon(f), size: 18),
+                const SizedBox(width: 10),
+                Text(f.label),
+              ],
             ),
           ),
       ],
     );
-    return null;
   }
 
   static IconData _icon(ExportFormat f) => switch (f) {

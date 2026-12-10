@@ -103,6 +103,25 @@ class IntentBridge {
   /// Пробное чтение для пометки recent-записи live/cache-only.
   static Future<bool> probeUriReadable(Uri uri) => _invokeBool('probeUriReadable', uri);
 
+  /// Быстрый экспорт «В Downloads» — MediaStore Downloads, без разрешений.
+  /// Возвращает фактический DISPLAY_NAME (MediaProvider сам разрешает коллизию).
+  /// MissingPluginException (тест-среда/десктоп) → ExportSaveException.
+  static Future<String> saveToDownloads(
+      {required String fileName,
+      required String mime,
+      required Uint8List bytes}) async {
+    try {
+      final name = await _channel.invokeMethod<String>('saveToDownloads',
+          <String, Object>{'fileName': fileName, 'mime': mime, 'bytes': bytes});
+      return name ?? fileName;
+    } on MissingPluginException {
+      throw IntentChannelException('MissingPluginException',
+          'native intents channel unavailable');
+    } on PlatformException catch (e) {
+      throw IntentChannelException(e.code, e.message);
+    }
+  }
+
   static Future<bool> _invokeBool(String method, Uri uri) async {
     try {
       final ok = await _channel.invokeMethod<bool>(

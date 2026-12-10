@@ -83,6 +83,21 @@ class MainActivity : FlutterActivity() {
                         result.success(ok)
                     }
 
+                    // Быстрый экспорт «В Downloads» — MediaStore Downloads,
+                    // без <uses-permission> (scoped storage, API 29+; minSdk 31).
+                    // Аргументы: fileName, mime, bytes(ByteArray). Возвращает
+                    // итоговый DISPLAY_NAME (MediaStore сам разрешает коллизию
+                    // «doc.pdf» → «doc (1).pdf»).
+                    "saveToDownloads" -> {
+                        val name = call.argument<String>("fileName")
+                            ?: error("missing 'fileName'")
+                        val mime = call.argument<String>("mime")
+                            ?: "application/octet-stream"
+                        val bytes = call.argument<ByteArray>("bytes")
+                            ?: error("missing 'bytes'")
+                        result.success(saveToDownloads(name, mime, bytes))
+                    }
+
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
@@ -107,6 +122,42 @@ class MainActivity : FlutterActivity() {
 
     private fun uriArg(call: MethodCall): Uri =
         Uri.parse(call.argument<String>("uri") ?: error("missing 'uri' argument"))
+
+    // MediaStore.Downloads — scoped-storage «В Downloads» без разрешений.
+    // is_pending=1 на время записи: сторонний читатель не увидит полфайла.
+    // Коллизию имени MediaProvider разрешает сам («doc.pdf» → «doc (1).pdf»),
+    // поэтому возвращаем фактический DISPLAY_NAME из обратной читки.
+    private fun saveToDownloads(fileName: String, mime: String, bytes: ByteArray): String {
+        val resolver = contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+            put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(collection, values)
+            ?: error("MediaStore.insert returned null")
+        try {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: error("openOutputStream null for $uri")
+            values.clear()
+            values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null) // не оставляем битую запись
+            throw e
+        }
+        // фактический DISPLAY_NAME (MediaStore мог скорректировать при коллизии)
+        resolver.query(uri,
+            arrayOf(android.provider.MediaStore.Downloads.DISPLAY_NAME),
+            null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(android.provider.MediaStore.Downloads.DISPLAY_NAME)
+                if (idx >= 0) return c.getString(idx) ?: fileName
+            }
+        }
+        return fileName
+    }
 
     private fun readBytes(uri: Uri, max: Long): ByteArray =
         contentResolver.openInputStream(uri)?.use { input ->

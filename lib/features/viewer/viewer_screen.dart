@@ -7,6 +7,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/documents/opened_document.dart';
 import '../../core/settings/settings_store.dart';
 import '../export/export_menu.dart';
+import '../export/export_service.dart';
+import '../intents/intent_bridge.dart';
 import 'document_loader.dart';
 import 'viewer_app_bar.dart';
 import 'widgets/chunked_markdown_view.dart';
@@ -58,12 +60,76 @@ class _ViewerScreenState extends State<ViewerScreen> {
         fileNameOverrides: [widget.document.name],
       ));
 
+  bool _exporting = false;
+
+  /// Волна 3: формат → «Куда сохранить?» («Сохранить как…» SAF — дефолт, или
+  /// быстрый «В Downloads») → рендер через конвертеры → снак с шарингом.
   Future<void> _export(ExportFormat format) async {
-    // wave 3: ExportDispatcher (AST → конвертер → SAF ACTION_CREATE_DOCUMENT)
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Экспорт появится позже')),
+    if (_exporting) return;
+    final dest = await showDialog<_ExportDest>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Экспорт в ${format.label}'),
+        content: const Text('Куда сохранить файл?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, _ExportDest.cancel),
+              child: const Text('Отмена')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, _ExportDest.downloads),
+              child: const Text('В Downloads')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, _ExportDest.saveAs),
+              child: const Text('Сохранить как…')),
+        ],
+      ),
     );
+    if (dest == null || dest == _ExportDest.cancel || !mounted) return;
+
+    setState(() => _exporting = true);
+    File? tmp;
+    try {
+      final doc = widget.document;
+      final markdown = await File(doc.localFile)
+          .readAsString(); // кэш-копия — grant-смерть не влияет
+      tmp = await ExportService.renderToTempWithImages(
+          markdown, format, doc);
+      final name = tmp.uri.pathSegments.last;
+      final result = dest == _ExportDest.downloads
+          ? await ExportService.saveToDownloads(tmp, format, name)
+          : await ExportService.saveWithDialog(tmp, format, name);
+      if (!mounted) return;
+      if (result == null) return; // SAF: пользователь отменил
+      _showDoneSnack(result);
+    } on IntentChannelException catch (e) {
+      _showErrorSnack('Не удалось сохранить: ${e.code}');
+    } on ExportException catch (e) {
+      _showErrorSnack('Ошибка экспорта: ${e.code}');
+    } catch (e) {
+      _showErrorSnack('Ошибка экспорта: $e');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  void _showDoneSnack(ExportResult r) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Сохранено: ${r.displayName}'),
+      action: SnackBarAction(
+        label: 'Поделиться',
+        onPressed: () => SharePlus.instance.share(ShareParams(
+          files: [XFile(r.tempFile.path)],
+          fileNameOverrides: [r.displayName],
+        )),
+      ),
+      duration: const Duration(seconds: 6),
+    ));
+  }
+
+  void _showErrorSnack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(text)));
   }
 
   void _openAsText() {
@@ -130,6 +196,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
   /// сам; здесь просто выходим назад с флагом, чтобы home открыл picker.
   void _reopenWithPicker() => Navigator.of(context).pop(true);
 }
+
+/// Куда сохраняет пользователь после выбора формата (решение владельца 10.12:
+/// SAF «Сохранить как…» — дефолт; быстрый «В Downloads» — MediaStore).
+enum _ExportDest { cancel, saveAs, downloads }
 
 class _PermissionLostView extends StatelessWidget {
   const _PermissionLostView({required this.onReopen});

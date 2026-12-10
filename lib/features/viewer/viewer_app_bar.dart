@@ -55,7 +55,7 @@ class ViewerAppBar extends StatelessWidget implements PreferredSizeWidget {
         Builder(
           builder: (buttonContext) => IconButton(
             icon: const Icon(Icons.download),
-            tooltip: 'Экспорт (появится позже)',
+            tooltip: 'Экспорт',
             onPressed: () async {
               final box = buttonContext.findRenderObject() as RenderBox?;
               if (box == null) return;
@@ -64,8 +64,6 @@ class ViewerAppBar extends StatelessWidget implements PreferredSizeWidget {
                 Rect.fromPoints(offset, offset.translate(box.size.width, box.size.height)),
                 offset & box.size,
               );
-              // wave 1–2: внутри только disabled-пункты, null всегда;
-              // onExport подключается волной 3 (SAF ACTION_CREATE_DOCUMENT).
               final format = await ExportMenu.show(buttonContext, position);
               if (format != null) await onExport(format);
             },
