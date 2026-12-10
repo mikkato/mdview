@@ -75,7 +75,7 @@ List<double?> computeColumnWidths(
       final text = docInlinesPlainText(cell.inlines);
       final w = measure(text, bold: cell.isHeader) + padding;
       if (w > natural[i]) natural[i] = w;
-      for (final word in text.split(RegExp(r'\s+'))) {
+      for (final word in text.split(_wsRe)) {
         if (word.isEmpty) continue;
         final ww = measure(word, bold: cell.isHeader) + padding;
         if (ww > wordMax[i]) wordMax[i] = ww;
@@ -140,6 +140,8 @@ List<double?> computeColumnWidths(
   }
   return widths;
 }
+
+final RegExp _wsRe = RegExp(r'\s+'); // hoisted (rev fix #9)
 
 /// Натуральные доли колонок для DOCX tblGrid (§4.3: тот же алгоритм §3.5
 /// без cap — Word сам переносит). [measure] необязателен: без метрик TTF

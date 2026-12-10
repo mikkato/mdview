@@ -93,6 +93,44 @@ void main() {
         equals(Converters.toTxt(fixture('edge_cases.md'))));
   });
 
+  // Ревью fix #7: два отдельных нумерованных списка не должны продолжать
+  // нумерацию друг друга в Word — каждый получает свой <w:num> numId со
+  // startOverride=1, и document.xml ссылается на разные numId.
+  test('DOCX: два ordered списка — разные numId + startOverride', () async {
+    const src = '1. раз\n2. два\n\nтекст между\n\n'
+        '1. снова раз\n2. снова два\n';
+    final bytes = await Converters.toDocxBytes(src);
+    final archive = ZipDecoder().decodeBytes(bytes);
+    String part(String name) =>
+        utf8.decode(archive.firstWhere((e) => e.name == name).content);
+
+    final numbering = part('word/numbering.xml');
+    final document = part('word/document.xml');
+
+    // numId=1 (bullet) + numId=2 и numId=3 (по одному на ordered list),
+    // каждый decimal-numId со startOverride=1
+    final nums =
+        RegExp(r'<w:num w:numId="(\d+)">').allMatches(numbering).map((m) => m.group(1)!).toList();
+    expect(nums, containsAll(<String>['1', '2', '3']));
+    expect(
+        RegExp(r'<w:num w:numId="[23]"><w:abstractNumId w:val="1"/>'
+                r'<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>')
+            .allMatches(numbering)
+            .length,
+        2);
+
+    // в document.xml абзацы двух списков ссылаются на РАЗНЫЕ numId
+    final usedIds = RegExp(r'<w:ilvl w:val="0"/><w:numId w:val="(\d+)"/>')
+        .allMatches(document)
+        .map((m) => m.group(1)!)
+        .toSet();
+    expect(usedIds, containsAll(<String>['2', '3']));
+
+    // well-formed (package:xml) — обе части
+    XmlDocument.parse(numbering);
+    XmlDocument.parse(document);
+  });
+
   group('DOCX zip-snapshot + well-formedness', () {
     for (final f in docxFixtures) {
       test(f, () async {

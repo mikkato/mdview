@@ -11,11 +11,12 @@ import 'doc_ast.dart';
 import 'docx_templates.dart';
 import 'pdf_converter.dart' show naturalFractions;
 
+final RegExp _c0Re = RegExp('[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]'); // hoisted (rev fix #9)
+
 /// §4.4 Экранирование: C0-управляющие вырезаются (XML их не принимает),
 /// затем & < > ". Пользовательский текст вне xmlEscape не попадает никогда.
 String xmlEscape(String s) {
-  final cleaned =
-      s.replaceAll(RegExp('[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]'), '');
+  final cleaned = s.replaceAll(_c0Re, '');
   return cleaned
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
@@ -37,6 +38,11 @@ class DocxConverter {
   final StringBuffer _relsBuf = StringBuffer();
 
   int _relCounter = 100;
+
+  /// Счётчик нумерованных списков: каждому экземпляру DocList — свой numId
+  /// со startOverride=1 (ревью fix #7: общий numId=2 продолжал нумерацию
+  /// между отдельными списками в Word).
+  int _orderedLists = 0;
 
   static Future<Uint8List> convert(DocDocument doc, {String? title}) async {
     final conv = DocxConverter();
@@ -74,7 +80,7 @@ class DocxConverter {
       add('word/document.xml', documentXml);
       add('word/_rels/document.xml.rels', relsXml);
       add('word/styles.xml', stylesXml);
-      add('word/numbering.xml', numberingXml);
+      add('word/numbering.xml', buildNumberingXml(_orderedLists));
       return a;
     }
 
@@ -142,7 +148,9 @@ class DocxConverter {
   }
 
   void _list(StringBuffer sb, DocList list, int depth) {
-    final numId = list.ordered ? 2 : 1;
+    // Bullet — общий numId=1; ordered — уникальный экземпляр на каждый список
+    // (numbering.xml достраивается по _orderedLists в _build).
+    final numId = list.ordered ? 2 + _orderedLists++ : 1;
     final ilvl = depth > 8 ? 8 : depth;
     for (final item in list.items) {
       // Первый абзац элемента — с numPr; вложенный список после — своим _list.
@@ -325,20 +333,3 @@ class DocxConverter {
     }
   }
 }
-
-String docBlockPlainText(DocBlock b) => switch (b) {
-      DocParagraph n => docInlinesPlainText(n.inlines),
-      DocHeading n => docInlinesPlainText(n.inlines),
-      DocList n => n.items
-          .map((it) => it.blocks.map(docBlockPlainText).join(' '))
-          .join('; '),
-      DocCodeBlock n => n.text,
-      DocQuote n => n.blocks.map(docBlockPlainText).join(' '),
-      DocTable n => [
-          if (n.header != null)
-            n.header!.cells.map((c) => docInlinesPlainText(c.inlines)).join(' | '),
-          ...n.rows.map((r) => r.cells.map((c) => docInlinesPlainText(c.inlines)).join(' | ')),
-        ].join('\n'),
-      DocThematicBreak() => '',
-      DocListItem n => n.blocks.map(docBlockPlainText).join(' '),
-    };

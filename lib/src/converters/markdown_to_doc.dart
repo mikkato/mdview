@@ -48,6 +48,11 @@ String stripHtml(String s) =>
 final RegExp _entityRe =
     RegExp(r'&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);');
 
+final RegExp _hwsRe = RegExp(r'[ \t]{2,}'); // hoisted (rev fix #9)
+final RegExp _wsRe = RegExp(r'\s+'); // hoisted (rev fix #9)
+final RegExp _leadSpRe = RegExp(r'^ +'); // hoisted (rev fix #9)
+final RegExp _trailSpRe = RegExp(r' +$'); // hoisted (rev fix #9)
+
 /// Именованные сущности, релевантные md-документам (ядро XML/HTML + частая
 /// типографика). Числовые обрабатываются универсально.
 const Map<String, String> _namedEntities = {
@@ -90,7 +95,7 @@ String decodeEntities(String s) => s.replaceAllMapped(_entityRe, (m) {
 String normalizeText(String raw) {
   var s = stripHtml(raw);
   s = s.replaceAll('\n', ' ');
-  s = s.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+  s = s.replaceAll(_hwsRe, ' ');
   return decodeEntities(s);
 }
 
@@ -259,7 +264,7 @@ class _Mapper {
   }
 
   static String? _languageFromClasses(String classAttr) {
-    for (final part in classAttr.split(RegExp(r'\s+'))) {
+    for (final part in classAttr.split(_wsRe)) {
       if (part.startsWith('language-')) {
         final lang = part.substring('language-'.length);
         if (lang.isNotEmpty) return lang;
@@ -464,7 +469,7 @@ class _Mapper {
     }
     if (out.isEmpty) return out;
     if (out.first is DocText) {
-      final t = (out.first as DocText).text.replaceFirst(RegExp(r'^ +'), '');
+      final t = (out.first as DocText).text.replaceFirst(_leadSpRe, '');
       if (t.isEmpty) {
         out.removeAt(0);
         if (out.isEmpty) return out;
@@ -474,7 +479,7 @@ class _Mapper {
     }
     if (out.isNotEmpty && out.last is DocText) {
       final last = out.length - 1;
-      final t = (out[last] as DocText).text.replaceFirst(RegExp(r' +$'), '');
+      final t = (out[last] as DocText).text.replaceFirst(_trailSpRe, '');
       if (t.isEmpty) {
         out.removeLast();
       } else {

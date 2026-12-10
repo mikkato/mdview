@@ -1,6 +1,9 @@
 /// Doc AST — общее промежуточное дерево конвертеров.
 /// Спека: docs/swarm/2026-12-10/arch-converters.md §1.
 /// Чистый Dart (без Flutter): сериализуем только в памяти, иммутабельно.
+///
+/// Visitor/DocWalker из спеки удалены (ревью fix #11): конвертеры обходят
+/// дерево switch-паттернами, double-dispatch не использовался нигде.
 library;
 
 /// Корень документа.
@@ -166,185 +169,6 @@ final class DocFootnoteRef extends DocInline {
   final int number;
 }
 
-/// Visitor (double dispatch); дефолты — рекурсия по детям ([DocWalker]).
-abstract interface class DocVisitor<R> {
-  R visitDocument(DocDocument d);
-  R visitHeading(DocHeading n);
-  R visitParagraph(DocParagraph n);
-  R visitList(DocList n);
-  R visitListItem(DocListItem n);
-  R visitCodeBlock(DocCodeBlock n);
-  R visitTable(DocTable n);
-  R visitTableRow(DocTableRow n);
-  R visitCell(DocCell n);
-  R visitQuote(DocQuote n);
-  R visitThematicBreak(DocThematicBreak n);
-  R visitText(DocText n);
-  R visitStrong(DocStrong n);
-  R visitEmph(DocEmph n);
-  R visitStrikethrough(DocStrikethrough n);
-  R visitInlineCode(DocInlineCode n);
-  R visitLink(DocLink n);
-  R visitImage(DocImage n);
-  R visitHardBreak(DocHardBreak n);
-  R visitFootnoteRef(DocFootnoteRef n);
-}
-
-/// Базовый обходчик: конвертеру достаточно переопределить нужные visit*.
-abstract class DocWalker<R> implements DocVisitor<R> {
-  @override
-  R visitDocument(DocDocument d) {
-    for (final b in d.blocks) {
-      visitBlock(b);
-    }
-    return voidResult();
-  }
-
-  R visitBlock(DocBlock b) => switch (b) {
-        DocHeading n => visitHeading(n),
-        DocParagraph n => visitParagraph(n),
-        DocList n => visitList(n),
-        DocListItem n => visitListItem(n),
-        DocCodeBlock n => visitCodeBlock(n),
-        DocTable n => visitTable(n),
-        DocQuote n => visitQuote(n),
-        DocThematicBreak n => visitThematicBreak(n),
-      };
-
-  R visitInline(DocInline i) => switch (i) {
-        DocText n => visitText(n),
-        DocStrong n => visitStrong(n),
-        DocEmph n => visitEmph(n),
-        DocStrikethrough n => visitStrikethrough(n),
-        DocInlineCode n => visitInlineCode(n),
-        DocLink n => visitLink(n),
-        DocImage n => visitImage(n),
-        DocHardBreak n => visitHardBreak(n),
-        DocFootnoteRef n => visitFootnoteRef(n),
-      };
-
-  @override
-  R visitHeading(DocHeading n) {
-    for (final i in n.inlines) {
-      visitInline(i);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitParagraph(DocParagraph n) {
-    for (final i in n.inlines) {
-      visitInline(i);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitList(DocList n) {
-    for (final i in n.items) {
-      visitListItem(i);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitListItem(DocListItem n) {
-    for (final b in n.blocks) {
-      visitBlock(b);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitCodeBlock(DocCodeBlock n) => voidResult();
-
-  @override
-  R visitTable(DocTable n) {
-    if (n.header != null) visitTableRow(n.header!);
-    for (final r in n.rows) {
-      visitTableRow(r);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitTableRow(DocTableRow n) {
-    for (final c in n.cells) {
-      visitCell(c);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitCell(DocCell n) {
-    for (final i in n.inlines) {
-      visitInline(i);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitQuote(DocQuote n) {
-    for (final b in n.blocks) {
-      visitBlock(b);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitThematicBreak(DocThematicBreak n) => voidResult();
-
-  @override
-  R visitText(DocText n) => voidResult();
-
-  @override
-  R visitStrong(DocStrong n) {
-    for (final i in n.inlines) {
-      visitInline(i);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitEmph(DocEmph n) {
-    for (final i in n.inlines) {
-      visitInline(i);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitStrikethrough(DocStrikethrough n) {
-    for (final i in n.inlines) {
-      visitInline(i);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitInlineCode(DocInlineCode n) => voidResult();
-
-  @override
-  R visitLink(DocLink n) {
-    for (final i in n.inlines) {
-      visitInline(i);
-    }
-    return voidResult();
-  }
-
-  @override
-  R visitImage(DocImage n) => voidResult();
-
-  @override
-  R visitHardBreak(DocHardBreak n) => voidResult();
-
-  @override
-  R visitFootnoteRef(DocFootnoteRef n) => voidResult();
-
-  /// Значение по умолчанию для void-обходов (R может быть Object?/Unit).
-  R voidResult() => null as R;
-}
-
 /// Плоский текст инлайнов (для метрик ширины, TXT-ячеек, endnote-подписей).
 String docInlinesPlainText(List<DocInline> inlines) {
   final sb = StringBuffer();
@@ -364,4 +188,28 @@ String docInlinePlainText(DocInline i) => switch (i) {
       DocImage n => n.alt,
       DocHardBreak() => '',
       DocFootnoteRef n => '[${n.number}]',
+    };
+
+/// Плоский текст блока — ОДНА версия для TXT/DOCX (ревью fix #12: раньше был
+/// дубль docBlockPlainText в docx_converter и _blockPlainText в txt_converter;
+/// различались лишь разделители строк таблиц, ни один golden от этого не
+/// зависел — оставлен '; ').
+String docBlockPlainText(DocBlock b) => switch (b) {
+      DocParagraph n => docInlinesPlainText(n.inlines),
+      DocHeading n => docInlinesPlainText(n.inlines),
+      DocList n => n.items
+          .map((it) => it.blocks.map(docBlockPlainText).join(' '))
+          .join('; '),
+      DocCodeBlock n => n.text,
+      DocQuote n => n.blocks.map(docBlockPlainText).join(' '),
+      DocTable n => [
+          if (n.header != null)
+            n.header!.cells
+                .map((c) => docInlinesPlainText(c.inlines))
+                .join(' | '),
+          ...n.rows.map((r) =>
+              r.cells.map((c) => docInlinesPlainText(c.inlines)).join(' | ')),
+        ].join('; '),
+      DocThematicBreak() => '',
+      DocListItem n => n.blocks.map(docBlockPlainText).join(' '),
     };

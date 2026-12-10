@@ -27,7 +27,7 @@ class TxtConverter {
         final text = fn.blocks
             .map((b) => b is DocParagraph
                 ? _inlinePlainText(b.inlines)
-                : _blockPlainText(b))
+                : docBlockPlainText(b))
             .join(' ')
             .trim();
         _lines.add('[^${fn.number}]: $text');
@@ -139,7 +139,7 @@ class TxtConverter {
             _lines.add(l.isEmpty ? '' : '    $l');
           }
         } else {
-          final text = _blockPlainText(b);
+          final text = docBlockPlainText(b);
           if (text.trim().isNotEmpty) emit(text);
         }
       }
@@ -194,23 +194,10 @@ class TxtConverter {
   }
 }
 
-String _blockPlainText(DocBlock b) => switch (b) {
-      DocParagraph n => TxtConverter._inlinePlainText(n.inlines),
-      DocHeading n => TxtConverter._inlinePlainText(n.inlines),
-      DocList n => n.items
-          .map((it) => it.blocks.map(_blockPlainText).join(' '))
-          .join('; '),
-      DocCodeBlock n => n.text,
-      DocQuote n => n.blocks.map(_blockPlainText).join(' '),
-      DocTable n => [
-          if (n.header != null)
-            n.header!.cells.map((c) => TxtConverter._inlinePlainText(c.inlines)).join(' | '),
-          ...n.rows.map((r) =>
-              r.cells.map((c) => TxtConverter._inlinePlainText(c.inlines)).join(' | ')),
-        ].join('; '),
-      DocThematicBreak() => '',
-      DocListItem n => n.blocks.map(_blockPlainText).join(' '),
-    };
+// Примечание (ревью fix #12): локальный дубль _blockPlainText удалён —
+// единая версия docBlockPlainText живёт в doc_ast.dart; DocHardBreak в
+// docInlinesPlainText даёт '' — то же поведение, что у старого
+// _inlinePlainText с пропуском hard-break.
 
 // ---------------------------------------------------------------------------
 // Таблица в TXT (спека §5, алгоритм renderTable — golden-фиксируемый)
