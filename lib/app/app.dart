@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
+import '../core/documents/opened_document.dart';
 import '../core/settings/settings_store.dart';
 import '../core/settings/theme_mode_notifier.dart';
 import '../core/storage/file_cache.dart';
 import '../core/storage/recent_files_store.dart';
 import '../features/documents/document_opener.dart';
 import '../features/home/home_screen.dart';
+import '../features/intents/incoming_document_router.dart';
+import '../features/intents/intent_bridge.dart';
 import 'theme/app_theme.dart';
 
 /// MdviewApp — MaterialApp, темы, стартовый экран — arch-app §1.
 ///
-/// Wave 1: intents-роутер не подключается (MainActivity дефолтный, VIEW-фильтры
-/// добавляются wave 2 — §7 план волн). Каркас готов к wiring: FileCache/
-/// RecentFilesStore/DocumentOpener живут здесь и передаются в HomeScreen;
-/// IncomingDocumentRouter.init вставится в initState волной 2.
+/// Wave 2: intents-роутер подключён. Порядок (§3.6): setOnIntent → getInitialIntent
+/// → handle → acknowledge. Нативный кэш cold-start интента живёт в MainActivity,
+/// поэтому init допустим сразу после первого кадра (navigatorKey.currentState).
+/// Каркас: FileCache/RecentFilesStore/DocumentOpener живут здесь и передаются
+/// в HomeScreen и роутеру.
 class MdviewApp extends StatefulWidget {
   const MdviewApp({super.key});
 
@@ -32,6 +37,11 @@ class _MdviewAppState extends State<MdviewApp> {
   late final DocumentOpener _opener =
       DocumentOpener(cache: _cache, recents: _recents);
 
+  late final IncomingDocumentRouter _router = IncomingDocumentRouter(
+    opener: _opener,
+    onFailure: _showFailure,
+  );
+
   ThemeMode _themeMode = ThemeMode.system;
 
   @override
@@ -43,7 +53,11 @@ class _MdviewAppState extends State<MdviewApp> {
     // info_sheet переключает тему через этот нотификатор (модалка живёт вне
     // state MdviewApp и не имеет прямого доступа к setState).
     ThemeModeChangeNotifier.mode.addListener(_syncTheme);
-    // Wave 2: IncomingDocumentRouter(opener: _opener).init(_navigatorKey.currentState)
+    // setOnIntent должен встать ДО getInitialIntent — это делает сам router.init;
+    // вызов после первого кадра нужен, чтобы _navigatorKey.currentState уже жил.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _router.init(_navigatorKey.currentState);
+    });
   }
 
   @override
@@ -56,10 +70,22 @@ class _MdviewAppState extends State<MdviewApp> {
     if (mounted) setState(() => _themeMode = ThemeModeChangeNotifier.mode.value);
   }
 
-  /// Волна 2 подменит на IntentBridge.releasePersistedUri (core не импортирует
-  /// features, wire идёт отсюда).
+  /// Волна 2: wire — core не импортирует features, канал зовётся отсюда.
   Future<void> _releaseUri(Uri uri) async {
-    // no-op в wave 1: нативного канала ещё нет
+    try {
+      await IntentBridge.releasePersistedUri(uri);
+    } on IntentChannelException {
+      // нет канала / не наш grant — нечего освобождать
+    }
+  }
+
+  /// Отказ роутера (интент прочитался, но открыть не вышло) — снэк на текущем
+  /// экране. Контекст root-навигатора: снэк переживает push/pop вьюера.
+  void _showFailure(DocumentFailure failure) {
+    final ctx = _navigatorKey.currentContext;
+    if (ctx == null) return;
+    ScaffoldMessenger.of(ctx)
+        .showSnackBar(SnackBar(content: Text(failure.userMessage())));
   }
 
   @override
