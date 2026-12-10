@@ -64,6 +64,16 @@ dev_dependencies:
   # Well-formedness-гейт golden-тестов DOCX (BSD-3; транзитивен pdf —
   # объявлен прямо, чтобы импорт в тесте был легален).
   xml: ^7.0.1
+  flutter_launcher_icons: ^0.14.4
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/mdview-source.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon/mdview-foreground.png"
+  adaptive_icon_monochrome: "assets/icon/mdview-foreground.png"
+  remove_alpha_ios: true
 
 flutter:
   uses-material-design: true
@@ -73,4 +83,6 @@ flutter:
     - assets/fonts/Roboto-Italic.ttf
     - assets/fonts/RobotoMono-Regular.ttf
     - assets/fonts/RobotoMono-Bold.ttf
+  # Релизный APK собирается с --target-platform=android-arm64,android-arm
+  # (x86/x86_64 не включаются; эмуляторы используют --debug).
 

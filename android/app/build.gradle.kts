@@ -68,6 +68,17 @@ kotlin {
     }
 }
 
+// Релизный APK: только телефонные ABI. Flutter-плагин перетирает user abiFilters
+// своим PLATFORM_ABI_LIST (configureAbiWithoutSplits), поэтому нативные .so
+// плагинов (jni/datastore) для x86 вырезаются packaging-исключениями.
+// Debug не трогаем — эмуляторы x86_64.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("lib/x86/*")
+        variant.packaging.jniLibs.excludes.add("lib/x86_64/*")
+    }
+}
+
 flutter {
     source = "../.."
 }
