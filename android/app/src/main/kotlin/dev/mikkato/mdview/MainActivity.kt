@@ -2,6 +2,8 @@ package dev.mikkato.mdview
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -9,6 +11,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 
 // Нативный шлюз интентов — docs/swarm/2026-12-10/arch-app.md §2.2 (полный текст спеки).
 // Паттерн: cold-start кэш в configureFlutterEngine + onNewIntent + MethodChannel
@@ -23,6 +26,34 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val CHANNEL = "mdview/intents"
         const val DEFAULT_MAX_READ_BYTES = 20L * 1024 * 1024
+    }
+
+    // Ревью fix #6: IO до 20 МБ (readUriBytes/probeUriReadable/saveToDownloads)
+    // уходит с main-тредa Android на один фоновый executor; result.* возвращается
+    // через Handler(Looper.getMainLooper()) — MethodChannel требует main-тред.
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /// Выполнить [work] на ioExecutor; успех/исключение доставить в [result]
+    /// на main-треде. Возврата нет — все продолжения асинхронные.
+    private fun onIo(result: MethodChannel.Result, work: () -> Any?) {
+        ioExecutor.execute {
+            var error: Exception? = null
+            var value: Any? = null
+            try {
+                value = work()
+            } catch (e: Exception) {
+                error = e
+            }
+            mainHandler.post {
+                val e = error
+                if (e != null) {
+                    // сохраняем контрактный код too_large (Dart маппит в TooLarge)
+                    if (e is TooLargeException) result.error("too_large", e.message, null)
+                    else result.error("intent_error", e.message, null)
+                } else result.success(value)
+            }
+        }
     }
 
     private class TooLargeException(limit: Long) : Exception("size>$limit")
@@ -64,30 +95,31 @@ class MainActivity : FlutterActivity() {
 
                     // Побайтовое чтение в память с жёстким лимитом (для кэш-копии).
                     // Возвращает Uint8List; ошибки: "too_large", "unreadable", "intent_error".
+                    // Тяжёлое IO (до 20 МБ) — на ioExecutor (ревью fix #6).
                     "readUriBytes" -> {
                         val max = call.argument<Number>("maxBytes")?.toLong()
                             ?: DEFAULT_MAX_READ_BYTES
-                        try {
-                            result.success(readBytes(uriArg(call), max))
-                        } catch (e: TooLargeException) {
-                            result.error("too_large", e.message, null)
-                        }
+                        val uri = uriArg(call)
+                        onIo(result) { readBytes(uri, max) }
                     }
 
                     // Пробное чтение для пометки recent-записи live/cache-only.
+                    // Открытие потока провайдера — тоже IO (ревью fix #6).
                     "probeUriReadable" -> {
-                        val ok = try {
-                            contentResolver.openInputStream(uriArg(call))
-                                ?.use { it.read(); true } ?: false
-                        } catch (_: Exception) { false }
-                        result.success(ok)
+                        val uri = uriArg(call)
+                        onIo(result) {
+                            try {
+                                contentResolver.openInputStream(uri)
+                                    ?.use { it.read(); true } ?: false
+                            } catch (_: Exception) { false }
+                        }
                     }
 
                     // Быстрый экспорт «В Downloads» — MediaStore Downloads,
                     // без <uses-permission> (scoped storage, API 29+; minSdk 31).
                     // Аргументы: fileName, mime, bytes(ByteArray). Возвращает
                     // итоговый DISPLAY_NAME (MediaStore сам разрешает коллизию
-                    // «doc.pdf» → «doc (1).pdf»).
+                    // «doc.pdf» → «doc (1).pdf»). Запись — на ioExecutor (#6).
                     "saveToDownloads" -> {
                         val name = call.argument<String>("fileName")
                             ?: error("missing 'fileName'")
@@ -95,7 +127,7 @@ class MainActivity : FlutterActivity() {
                             ?: "application/octet-stream"
                         val bytes = call.argument<ByteArray>("bytes")
                             ?: error("missing 'bytes'")
-                        result.success(saveToDownloads(name, mime, bytes))
+                        onIo(result) { saveToDownloads(name, mime, bytes) }
                     }
 
                     else -> result.notImplemented()

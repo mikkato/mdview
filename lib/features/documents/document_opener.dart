@@ -111,7 +111,10 @@ class DocumentOpener {
     );
   }
 
-  /// Путь «из недавних»: probe live-URI; при неудаче — localFile (cache-only).
+  /// Путь «из недавних»: probe live-URI; если URI живой — ПЕРЕЧИТАТЬ свежие
+  /// байты и обновить кэш-копию (ревью fix #5: раньше probe был только флагом,
+  /// и изменённый на источнике файл молча показывался устаревшим). При
+  /// неудаче чтения/grant-смерти — cache-only путь (localFile).
   /// Если cache-копия потеряна → PermissionLost.
   Future<OpenedDocument> openRecent(RecentEntry entry) async {
     var persisted = entry.persisted;
@@ -123,7 +126,39 @@ class DocumentOpener {
         // нет канала — остаёмся на cache-only пути
       }
     }
+
+    Uint8List? liveBytes;
+    if (uri != null && persisted) {
+      try {
+        liveBytes = await IntentBridge.readUriBytes(uri,
+            maxBytes: DocumentInspector.maxSizeBytes);
+      } on IntentChannelException catch (e) {
+        if (e.code == 'too_large') throw const TooLarge();
+        liveBytes = null; // grant умер/читается рвано — fallback на кэш-копию
+      }
+    }
+
     final file = await _cache.lookup(entry.id);
+    if (liveBytes != null) {
+      // свежие байты: политика + обновление кэш-копии + переиспользование в
+      // вьюере без второго чтения (fix #2/#5).
+      final inspection = _checkPolicy(liveBytes, entry.name);
+      final fresh = await _cache.writeCopy(entry.id, liveBytes);
+      final doc = OpenedDocument(
+        id: entry.id,
+        name: entry.name,
+        localFile: fresh.path,
+        sizeBytes: liveBytes.length,
+        openedAt: DateTime.now(),
+        sourceUri: uri,
+        persisted: persisted,
+        initialBytes: liveBytes,
+        inspection: inspection,
+      );
+      await _recents.upsert(_entryOf(doc, fresh.path));
+      return doc;
+    }
+
     if (file == null) throw const PermissionLost('cache copy missing');
     final Uint8List bytes;
     try {
@@ -139,8 +174,9 @@ class DocumentOpener {
       openedAt: DateTime.now(),
       sourceUri: uri,
       persisted: persisted,
+      initialBytes: bytes,
+      inspection: _checkPolicy(bytes, entry.name),
     );
-    _checkPolicy(bytes, entry.name);
     await _recents.upsert(_entryOf(doc, file.path));
     return doc;
   }
@@ -152,8 +188,8 @@ class DocumentOpener {
     required Uri? sourceUri,
     required bool persisted,
   }) async {
-    // 6. inspection до показа вьюера
-    _checkPolicy(bytes, name);
+    // 6. inspection до показа вьюера (результат едем в OpenedDocument — fix #14)
+    final inspection = _checkPolicy(bytes, name);
     // 4. кэш-копия независимо от persisted (reboot/grant-death закрыт копией)
     final file = await _cache.writeCopy(id, bytes);
     final doc = OpenedDocument(
@@ -164,6 +200,8 @@ class DocumentOpener {
       openedAt: DateTime.now(),
       sourceUri: sourceUri,
       persisted: persisted,
+      initialBytes: bytes,
+      inspection: inspection,
     );
     // 5. recent (cap 20, LRU — внутри upsert)
     await _recents.upsert(_entryOf(doc, file.path));
@@ -171,11 +209,13 @@ class DocumentOpener {
   }
 
   /// Размер/binary-политика (§3.5). NotMarkdown — НЕ отказ: вьюер покажет
-  /// NotMarkdownView с «Открыть как текст» по флагу inspection.
-  void _checkPolicy(Uint8List bytes, String name) {
+  /// NotMarkdownView с «Открыть как текст» по флагу inspection. Возвращает
+  /// inspection для переиспользования вьюером (fix #14).
+  DocumentInspection _checkPolicy(Uint8List bytes, String name) {
     if (bytes.length > DocumentInspector.maxSizeBytes) throw const TooLarge();
     final inspection = DocumentInspector.inspect(bytes, name);
     if (inspection.isBinary) throw const BinaryFile();
+    return inspection;
   }
 
   static RecentEntry _entryOf(OpenedDocument doc, String cachePath) => RecentEntry(

@@ -193,4 +193,29 @@ void main() {
 
     expect(find.byType(ViewerScreen), findsOneWidget);
   });
+
+  testWidgets('стек вьюеров: pop верхней не теряет нижнюю — повтор A поверх '
+      'A не дублирует (fix #10)', (tester) async {
+    final mdFile2 = File('${tmp.path}/второй.md')
+      ..writeAsStringSync('# Второй\n\nтекст\n');
+    final nav = await pumpHost(tester);
+    await IncomingDocumentRouter(opener: makeOpener()).init(nav);
+    await tester.pumpAndSettle();
+
+    final uriA = Uri.file(mdFile.path).toString();
+    final uriB = Uri.file(mdFile2.path).toString();
+    await realWindow(tester, before: () => unawaited(sendOnIntent(uriA)));
+    await realWindow(tester, before: () => unawaited(sendOnIntent(uriB)));
+    expect(find.byType(ViewerScreen), findsNWidgets(2));
+
+    // pop B (верхний) — handle(B) снимает B со стека, остаётся [A]
+    nav.pop();
+    await tester.pumpAndSettle();
+    await realWindow(tester, ms: 50);
+    expect(find.byType(ViewerScreen), findsOneWidget);
+
+    // повторно прислали A — он Сверху стека, дублировать нельзя
+    await realWindow(tester, before: () => unawaited(sendOnIntent(uriA)));
+    expect(find.byType(ViewerScreen), findsOneWidget);
+  });
 }

@@ -87,5 +87,27 @@ void main() {
       expect(shouldChunk(1024 * 1024), isFalse);
       expect(shouldChunk(1024 * 1024 + 1), isTrue);
     });
+
+    test('fence посреди абзаца не открывает code block (fix #13)', () {
+      // CommonMark: без пустой строки перед ``` это lazy continuation —
+      // строка остаётся текстом абзаца. Раньше чанкер открывал фенс и склеивал
+      // всё до следующего фенса/конца в одну атомарную единицу (chunks=1).
+      final text = 'абзац без разрыва\n```\ncode-like text\n'
+          'more lines\n\nвторой абзац\n';
+      final chunks = chunkMarkdown(text, targetBytes: 1);
+      // ключевое отличие от старого поведения: строка ``` остаётся в единице
+      // абзаца (lazy continuation), а не открывает атомарную единицу-фенс,
+      // которая глотала всё до конца текста
+      expect(chunks.first, contains('```'));
+      expect(chunks.length, greaterThan(1));
+      expect(chunks.join(), text);
+    });
+
+    test('fence с пустой строки перед ним — по-прежнему атомарен', () {
+      final text = 'абзац\n\n```\ncode\n```\n\nпосле\n';
+      final chunks = chunkMarkdown(text, targetBytes: 1);
+      expect(chunks, contains('```\ncode\n```\n'));
+      expect(chunks.join(), text);
+    });
   });
 }

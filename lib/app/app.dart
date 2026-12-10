@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -57,7 +59,23 @@ class _MdviewAppState extends State<MdviewApp> {
     // вызов после первого кадра нужен, чтобы _navigatorKey.currentState уже жил.
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _router.init(_navigatorKey.currentState);
+      // Ревью fix #3: кап 64 МБ / ротация 30 дней раньше были мёртвым кодом —
+      // prune не вызывался нигде. Зовём после router.init, живые recent-id не
+      // трогаем; id, который роутер может читать прямо сейчас, защищён тем же
+      // recent-списком (openRecent/upsert обновляет mtime копии).
+      unawaited(_pruneCache());
     });
+  }
+
+  /// Фоновая ротация кэша: liveIds = id из recent (пользователь может открыть
+  /// любой из них в любой момент). Ошибки ФС глушим — кэш не критичен.
+  Future<void> _pruneCache() async {
+    try {
+      final entries = await _recents.load();
+      await _cache.prune(liveIds: entries.map((e) => e.id).toSet());
+    } catch (_) {
+      // prefs/ФС недоступны — попробуем при следующем старте
+    }
   }
 
   @override

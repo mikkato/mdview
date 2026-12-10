@@ -19,7 +19,11 @@ class IncomingDocumentRouter {
   final void Function(DocumentFailure failure)? onFailure;
 
   NavigatorState? _navigator;
-  String? _viewerTopId;
+
+  /// Стек id открытых вьюеров (ревью fix #10): одиночный _viewerTopId терял
+  /// нижние страницы — after push A → push B → pop B флаг сбрасывался в null,
+  /// и повторный onIntent(A) дублировал страницу поверх A.
+  final List<String> _viewerStack = <String>[];
 
   /// Вызывается из MdviewApp.initState. [navigator] — NavigatorState root-навигатора
   /// (navigatorKey), чтобы толкать вьюер поверх HomeScreen без BuildContext гонки.
@@ -34,8 +38,9 @@ class IncomingDocumentRouter {
   }
 
   /// open → Navigator.push(ViewerScreen).
-  /// Повторный push в ViewerScreen, если тот уже сверху с тем же id, — no-op
-  /// (singleTask может прислать тот же файл).
+  /// Повторный push в ViewerScreen, если тот уже Сверху с тем же id, — no-op
+  /// (singleTask может прислать тот же файл); тот же id ниже по стеку — норм
+  /// (откроем копию поверх, стек это учитывает).
   Future<void> handle(IntentPayload p) async {
     final nav = _navigator;
     if (nav == null) return;
@@ -46,12 +51,14 @@ class IncomingDocumentRouter {
       onFailure?.call(f);
       return;
     }
-    if (_viewerTopId == doc.id) return; // тот же файл уже открыт сверху
-    _viewerTopId = doc.id;
+    if (_viewerStack.isNotEmpty && _viewerStack.last == doc.id) return;
+    _viewerStack.add(doc.id);
     // ignore: use_build_context_synchronously — root navigator, контекст приложения
     await nav.push<bool>(
       MaterialPageRoute(builder: (_) => ViewerScreen(document: doc)),
     );
-    if (_viewerTopId == doc.id) _viewerTopId = null; // вьюер закрыт
+    // pop этой страницы — снимаем её со стека (защита от перепопаданного id
+    // снизу: снимаем последний entry, принадлежащий именно этому await)
+    if (_viewerStack.isNotEmpty) _viewerStack.removeLast();
   }
 }

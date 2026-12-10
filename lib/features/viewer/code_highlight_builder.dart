@@ -23,20 +23,18 @@ class MarkdownCodeHighlighter implements SyntaxHighlighter {
   /// Точка входа SyntaxHighlighter: мягкий auto-detect языка по содержимому.
   @override
   TextSpan format(String source) {
-    String? detected;
+    // Ревью fix #4: highlight.parse(autoDetection: true) возвращает Result с
+    // nodes уже победившего языка (_parseAuto прогоняет кандидатов и отдаёт
+    // лучший результат целиком) — повторный parse(language: detected) был
+    // вторым полным разбором того же блока и убран.
     try {
       final result = highlight.parse(source, autoDetection: true);
-      if ((result.relevance ?? 0) > 0 && result.language != null) {
-        detected = result.language;
+      if ((result.relevance ?? 0) <= 0 ||
+          result.language == null ||
+          result.nodes == null) {
+        return _plain(source);
       }
-    } catch (_) {
-      detected = null;
-    }
-    if (detected == null) return _plain(source);
-    try {
-      final nodes = highlight.parse(source, language: detected).nodes;
-      if (nodes == null) return _plain(source);
-      return TextSpan(style: _base(), children: _convert(nodes, _theme()));
+      return TextSpan(style: _base(), children: _convert(result.nodes!, _theme()));
     } catch (_) {
       return _plain(source);
     }

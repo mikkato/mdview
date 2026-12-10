@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+
+import 'document_inspector.dart';
 
 /// Документ, успешно открытый для просмотра — arch-app §3.3.
 /// localFile — гарантийная кэш-копия в app documents (всегда читается без grant'ов).
@@ -13,6 +16,8 @@ class OpenedDocument {
     required this.openedAt,
     this.sourceUri,
     this.persisted = false,
+    this.initialBytes,
+    this.inspection,
   });
 
   /// sha256(uriString|path).substring(0,16) — ключ recent/кэша.
@@ -27,6 +32,15 @@ class OpenedDocument {
 
   /// Успех takePersistableUri.
   final bool persisted;
+
+  /// Байты, уже прочитанные opener'ом (ревью fix #2): вьюер переиспользует их
+  /// вместо повторного readAsBytes кэш-копии. Никогда не сериализуется
+  /// (toMap/recent store).
+  final Uint8List? initialBytes;
+
+  /// Результат inspection из opener'а (ревью fix #14): loader не инспектирует
+  /// байты второй раз.
+  final DocumentInspection? inspection;
 
   static String computeId(String key) =>
       sha256.convert(utf8.encode(key)).toString().substring(0, 16);

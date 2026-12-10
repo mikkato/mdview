@@ -112,6 +112,15 @@ List<String> _blockUnits(String text) {
     final isTable = _tableRe.hasMatch(content);
 
     if (isFenceOpen) {
+      // Ревью fix #13 (CommonMark): fence НЕ может начинать code block
+      // посреди незакрытой единицы (абзаца) — это lazy continuation,
+      // строка остаётся текстом абзаца и единицу не завершает.
+      if (!atUnitStart) {
+        buf.write(line);
+        prevWasTable = false;
+        i = end;
+        continue;
+      }
       flush();
       buf.write(line);
       inFence = true;

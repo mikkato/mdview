@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -44,8 +43,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Future<Object> _loadDocument() async {
     try {
       if (_asPlainText) {
-        final bytes = await File(widget.document.localFile).readAsBytes();
-        return PlainDocument(utf8.decode(bytes, allowMalformed: true));
+        // decode до 20 МБ — в compute() (ревью fix #2); байты из opener'а.
+        final doc = widget.document;
+        final bytes = doc.initialBytes ??
+            await File(doc.localFile).readAsBytes();
+        return await DocumentLoader.loadPlainFromBytes(bytes);
       }
       return await DocumentLoader.load(widget.document);
     } on DocumentFailure catch (f) {
@@ -90,10 +92,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
     File? tmp;
     try {
       final doc = widget.document;
-      final markdown = await File(doc.localFile)
-          .readAsString(); // кэш-копия — grant-смерть не влияет
-      tmp = await ExportService.renderToTempWithImages(
-          markdown, format, doc);
+      // Ревью fix #1: чтение, decode, парсинг, PDF-layout, zip — в compute();
+      // сюда возвращаются готовые байты в temp-файле, каналу — только bytes.
+      tmp = await ExportService.renderToTempFromPath(
+          doc.localFile, format, doc.name);
       final name = tmp.uri.pathSegments.last;
       final result = dest == _ExportDest.downloads
           ? await ExportService.saveToDownloads(tmp, format, name)
