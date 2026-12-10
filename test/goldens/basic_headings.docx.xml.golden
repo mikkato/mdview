@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>
+
+<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Заголовок первого уровня</w:t></w:r></w:p>
+<w:p><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Текст под H1 с </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">жирным</w:t></w:r><w:r><w:rPr></w:rPr><w:t xml:space="preserve">, </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">курсивом</w:t></w:r><w:r><w:rPr></w:rPr><w:t xml:space="preserve"> и </w:t></w:r><w:r><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/><w:shd w:val="clear" w:color="auto" w:fill="EFEFEF"/><w:sz w:val="20"/><w:t xml:space="preserve">кодом</w:t></w:r><w:r><w:rPr></w:rPr><w:t xml:space="preserve">.</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Second Level Heading</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Третий уровень — кириллица и Latin mixed</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading4"/></w:pPr><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Четвёртый / Fourth</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading5"/></w:pPr><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Пятый уровень</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading6"/></w:pPr><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Шестой / Sixth level</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Setext Первый</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:rPr></w:rPr><w:t xml:space="preserve">Setext Второй</w:t></w:r></w:p>
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>
