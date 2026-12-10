@@ -46,6 +46,10 @@ dependencies:
   # Объявлен в wave 1, используется с wave 3.
   archive: ^4.7.1
 
+  # Волна 3: characters — grapheme-границы при усечении имён файлов (BSD-3,
+  # транзитивен Flutter; объявлен прямо — naming.dart §6.3).
+  characters: ^1.4.0
+
   # Волна 3: PDF (Apache-2.0, чистый Dart, без printing): AST→pw.Widget своими руками;
   # шрифты — только локальные TTF-ассеты (Roboto/RobotoMono), PdfGoogleFonts запрещён.
   # Объявлен в wave 1, используется с wave 3.
@@ -57,10 +61,16 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   # InMemorySharedPreferencesAsync для unit-тестов recent store (BSD-3).
   shared_preferences_platform_interface: ^2.4.2
+  # Well-formedness-гейт golden-тестов DOCX (BSD-3; транзитивен pdf —
+  # объявлен прямо, чтобы импорт в тесте был легален).
+  xml: ^7.0.1
 
 flutter:
   uses-material-design: true
   assets:
     - assets/fonts/Roboto-Regular.ttf      # wave 3 (PDF); TTF уже лежат в репо
+    - assets/fonts/Roboto-Bold.ttf
+    - assets/fonts/Roboto-Italic.ttf
     - assets/fonts/RobotoMono-Regular.ttf
+    - assets/fonts/RobotoMono-Bold.ttf
 
