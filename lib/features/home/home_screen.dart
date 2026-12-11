@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/documents/opened_document.dart';
 import '../../core/storage/recent_files_store.dart';
+import '../../core/utils/app_snack.dart';
 import '../documents/document_opener.dart';
 import '../viewer/viewer_screen.dart';
 import 'widgets/recent_file_tile.dart';
@@ -75,8 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showFailure(DocumentFailure f) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(f.userMessage())));
+    AppSnack.show(context, f.userMessage());
   }
 
   @override

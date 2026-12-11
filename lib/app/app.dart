@@ -8,6 +8,7 @@ import '../core/settings/settings_store.dart';
 import '../core/settings/theme_mode_notifier.dart';
 import '../core/storage/file_cache.dart';
 import '../core/storage/recent_files_store.dart';
+import '../core/utils/app_snack.dart';
 import '../features/documents/document_opener.dart';
 import '../features/home/home_screen.dart';
 import '../features/intents/incoming_document_router.dart';
@@ -102,8 +103,7 @@ class _MdviewAppState extends State<MdviewApp> {
   void _showFailure(DocumentFailure failure) {
     final ctx = _navigatorKey.currentContext;
     if (ctx == null) return;
-    ScaffoldMessenger.of(ctx)
-        .showSnackBar(SnackBar(content: Text(failure.userMessage())));
+    AppSnack.show(ctx, failure.userMessage());
   }
 
   @override

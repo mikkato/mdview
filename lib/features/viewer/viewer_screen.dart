@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/documents/opened_document.dart';
 import '../../core/settings/settings_store.dart';
+import '../../core/utils/app_snack.dart';
 import '../export/export_menu.dart';
 import '../export/export_service.dart';
 import '../intents/intent_bridge.dart';
@@ -27,6 +28,10 @@ class ViewerScreen extends StatefulWidget {
   @override
   State<ViewerScreen> createState() => _ViewerScreenState();
 }
+
+/// «Как есть» — маркер выбора шаринга исходного .md (в отличие от null =
+/// отмена sheet).
+const _shareOriginal = Object();
 
 class _ViewerScreenState extends State<ViewerScreen> {
   late Future<Object> _load; // LoadedDocument | DocumentFailure
@@ -57,10 +62,65 @@ class _ViewerScreenState extends State<ViewerScreen> {
     }
   }
 
-  Future<void> _share() => SharePlus.instance.share(ShareParams(
-        files: [XFile(widget.document.localFile)],
-        fileNameOverrides: [widget.document.name],
+  /// Шаринг с выбором формата (решение владельца 10.12): исходный .md,
+  /// PDF, DOCX или TXT — не-исходные форматы конвертируются автоматически
+  /// перед отправкой (compute-путь, картинка-резолвер от папки документа).
+  Future<void> _share() async {
+    if (_exporting) return;
+    final doc = widget.document;
+    final choice = await showModalBottomSheet<Object>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text('Поделиться',
+                  style: Theme.of(ctx).textTheme.titleMedium),
+            ),
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text('Как есть (${doc.name})'),
+              onTap: () => Navigator.of(ctx).pop(_shareOriginal),
+            ),
+            for (final f in ExportFormat.values)
+              ListTile(
+                leading: Icon(f.icon),
+                title: Text('Конвертировать в ${f.label} и отправить'),
+                onTap: () => Navigator.of(ctx).pop(f),
+              ),
+          ],
+        ),
+      ),
+    );
+    // null = отмена свайпом/нажатием вне sheet — ничего не делаем.
+    if (choice == _shareOriginal) {
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile(doc.localFile)],
+        fileNameOverrides: [doc.name],
       ));
+      return;
+    }
+    if (choice is! ExportFormat || !mounted) return;
+    setState(() => _exporting = true);
+    try {
+      final tmp = await ExportService.renderToTempFromPath(
+          doc.localFile, choice, doc.name);
+      if (!mounted) return;
+      final name = tmp.uri.pathSegments.last;
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile(tmp.path)],
+        fileNameOverrides: [name],
+      ));
+    } on ExportException catch (e) {
+      _showErrorSnack('Ошибка конвертации: ${e.code}');
+    } catch (e) {
+      _showErrorSnack('Не удалось поделиться: $e');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   bool _exporting = false;
 
@@ -115,8 +175,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
   }
 
   void _showDoneSnack(ExportResult r) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('Сохранено: ${r.displayName}'),
+    AppSnack.show(
+      context,
+      'Сохранено: ${r.displayName}',
       action: SnackBarAction(
         label: 'Поделиться',
         onPressed: () => SharePlus.instance.share(ShareParams(
@@ -124,14 +185,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
           fileNameOverrides: [r.displayName],
         )),
       ),
-      duration: const Duration(seconds: 6),
-    ));
+    );
   }
 
   void _showErrorSnack(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    AppSnack.show(context, text);
   }
 
   void _openAsText() {

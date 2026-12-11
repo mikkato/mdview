@@ -10,6 +10,12 @@ extension ExportFormatLabel on ExportFormat {
         ExportFormat.docx => 'DOCX',
         ExportFormat.txt => 'TXT',
       };
+
+  IconData get icon => switch (this) {
+        ExportFormat.pdf => Icons.picture_as_pdf_outlined,
+        ExportFormat.docx => Icons.description_outlined,
+        ExportFormat.txt => Icons.text_snippet_outlined,
+      };
 }
 
 /// Popup-меню выбора формата экспорта (волна 3 — пункты активны, выбор
